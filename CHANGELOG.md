@@ -6,6 +6,8 @@ The project follows Semantic Versioning while it is in the `0.x` Demo phase.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-08-11
+
 ### Added
 
 - Initial Vue and Spring Boot application skeletons.

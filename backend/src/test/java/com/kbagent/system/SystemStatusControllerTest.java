@@ -32,4 +32,15 @@ class SystemStatusControllerTest {
                 .andExpect(jsonPath("$.data.status").value("UP"))
                 .andExpect(jsonPath("$.requestId").isNotEmpty());
     }
+
+    @Test
+    void returnsStructuredNotFoundResponse() throws Exception {
+        mockMvc.perform(get("/api/v1/not-found")
+                        .header(RequestIdFilter.REQUEST_ID_HEADER, "acceptance-request-001"))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string(RequestIdFilter.REQUEST_ID_HEADER, "acceptance-request-001"))
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.message").value("请求的资源不存在"))
+                .andExpect(jsonPath("$.requestId").value("acceptance-request-001"));
+    }
 }

@@ -13,7 +13,7 @@
 
     <groupId>com.kbagent</groupId>
     <artifactId>kbagent-backend</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
     <name>kbAgent Backend</name>
     <description>Controllable geohazard knowledge agent platform</description>
 

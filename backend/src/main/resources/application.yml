@@ -39,7 +39,7 @@ management:
       show-details: always
 
 kbagent:
-  version: 0.1.0-SNAPSHOT
+  version: 0.1.0
   web:
     allowed-origins: ${KBAGENT_ALLOWED_ORIGINS:http://localhost:5173}
   storage:
