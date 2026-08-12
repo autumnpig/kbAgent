@@ -9,6 +9,12 @@ spring:
     redis:
       repositories:
         enabled: false
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
 
 kbagent:
   version: test
+  document:
+    jobs-enabled: false

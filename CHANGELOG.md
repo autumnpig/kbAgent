@@ -6,6 +6,30 @@ The project follows Semantic Versioning while it is in the `0.x` Demo phase.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-08-12
+
+### Added
+
+- Knowledge base create, list, and delete APIs.
+- Asynchronous PDF and DOCX ingestion through MinIO, RabbitMQ, Tika, and Milvus.
+- Idempotent processing jobs, progress reporting, retries, and coordinated deletion.
+- Knowledge base and document management UI.
+
+### Fixed
+
+- Added the required VarChar primary-key length when creating the Milvus collection.
+- Prevented duplicate failed messages from reprocessing an unchanged document version.
+- Prevented deletion while a document is actively processing.
+- Allowed both localhost loopback origins in the local development UI.
+- Returned a structured 400 response for malformed JSON requests.
+
+### Verified
+
+- Real DOCX ingestion completed with 25 chunks after a versioned retry.
+- Real PDF ingestion completed with 50 page-aware chunks across pages 1-14.
+- Duplicate RabbitMQ delivery left MySQL and Milvus counts unchanged.
+- Coordinated deletion removed MySQL rows, Milvus vectors, MinIO objects, and Redis progress.
+
 ## [0.1.0] - 2026-08-11
 
 ### Added
