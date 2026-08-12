@@ -18,3 +18,5 @@ kbagent:
   version: test
   document:
     jobs-enabled: false
+  agent:
+    jobs-enabled: false

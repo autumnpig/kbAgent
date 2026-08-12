@@ -1,6 +1,6 @@
 package com.kbagent.rag;
 
-record RetrievedChunk(
+public record RetrievedChunk(
         String chunkId,
         String documentId,
         String fileName,
@@ -9,7 +9,7 @@ record RetrievedChunk(
         String content,
         double score
 ) {
-    Citation toCitation() {
+    public Citation toCitation() {
         return new Citation("DOCUMENT", documentId, fileName, pageNumber, chunkId, chunkIndex, content, score);
     }
 }

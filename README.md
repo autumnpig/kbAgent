@@ -4,7 +4,7 @@
 
 当前版本：`0.3.0`
 
-开发中：`v0.4.0` 流式对话。它建立在尚需独立发布验收的 v0.3 基线上，当前不视为正式发布版本。
+开发中：`v0.5.0` 固定平台巡检报告 Agent。v0.4、v0.5 均为堆叠开发版本，当前不视为正式发布版本。
 
 ## 当前能力
 
@@ -142,6 +142,14 @@ v0.4 使用 `text/event-stream` 返回 `start`、`status`、`delta`、`citations
 Markdown 必须禁用原始 HTML或经过严格清理，危险 URL 不得渲染；引用卡只读取服务端 citation 对象，不能把模型输出的 `[n]` 自动当成真实来源。完整事件表和黑盒测试见 `evaluation/v0.4/README.md`。
 
 v0.4 发布前必须先证明 v0.3 的 CI、30 题 RAG 评测、WSL 真链路、Tag 和 Release 均已完成，然后重跑全部 v0.3 回归以及 v0.4 的流式、停止、断线、恢复、Markdown 安全和上下文裁剪测试。
+
+## v0.5 平台巡检报告 Agent（开发中）
+
+v0.5 提供固定报告 Agent：前端依据 JSON Schema 展示表单，任务经 MySQL Outbox 和 RabbitMQ 异步执行，固定流程完成 Dense RAG 检索、模型分析、DOCX 渲染、结构校验和 MinIO 上传。页面可恢复任务状态、失败原因，并对失败任务按原参数重试；完成结果通过短期预签名地址下载。
+
+任务采用服务端签名的 HttpOnly Cookie 做匿名浏览器会话隔离。它不是用户认证，也不代表知识库、会话和文档已有账号级授权；v0.7 将由 JWT 用户身份接管 Owner 抽象。部署时必须替换 `AGENT_OWNER_COOKIE_SECRET`，HTTPS 环境启用 `AGENT_OWNER_COOKIE_SECURE=true`。
+
+v0.5 已完成本地单元/集成测试和 WSL Docker 真链路验证；由于当前机器缺少 LibreOffice，DOCX 已完成 Apache POI 重新打开、必需内容与页面节属性检查，但尚未完成 PNG 视觉渲染门禁。v0.3、v0.4 正式发布前，v0.5 不得合并、打 Tag 或创建 Release。
 
 ## 配置安全
 

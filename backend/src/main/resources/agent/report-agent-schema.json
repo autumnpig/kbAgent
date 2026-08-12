@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kbagent:agent:platform-inspection-report:v1",
+  "title": "平台巡检报告",
+  "type": "object",
+  "required": ["platformName", "inspectionDate", "inspector", "summary", "issues"],
+  "properties": {
+    "platformName": {"type": "string", "title": "平台名称", "minLength": 1, "maxLength": 120},
+    "inspectionDate": {"type": "string", "title": "巡检日期", "format": "date"},
+    "inspector": {"type": "string", "title": "巡检人", "minLength": 1, "maxLength": 100},
+    "summary": {"type": "string", "title": "总体情况", "minLength": 1, "maxLength": 4000},
+    "issues": {
+      "type": "array", "title": "问题清单", "maxItems": 100,
+      "items": {
+        "type": "object", "required": ["title", "severity", "description", "recommendation"],
+        "properties": {
+          "title": {"type": "string", "maxLength": 200},
+          "severity": {"type": "string", "enum": ["LOW", "MEDIUM", "HIGH"]},
+          "description": {"type": "string", "maxLength": 2000},
+          "recommendation": {"type": "string", "maxLength": 2000}
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - Unreleased
+
+- 新增固定平台巡检报告 Agent、JSON Schema 表单与异步任务状态。
+- 新增 MySQL Outbox、RabbitMQ 幂等消费、Dense RAG/模型分析和 DOCX/MinIO 结果链路。
+- 新增签名 HttpOnly 匿名 Owner Cookie、失败重试和短期下载链接。
+- v0.5 为堆叠开发版本；等待 v0.3/v0.4 发布门禁及 DOCX 视觉渲染验收。
+
 All notable changes to kbAgent are documented in this file.
 
 The project follows Semantic Versioning while it is in the `0.x` Demo phase.

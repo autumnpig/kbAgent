@@ -56,6 +56,7 @@ kbagent:
     minio-access-key: ${MINIO_ACCESS_KEY:kbagent}
     minio-secret-key: ${MINIO_SECRET_KEY:change-minio-password}
     document-bucket: ${MINIO_DOCUMENT_BUCKET:kbagent-documents}
+    report-bucket: ${MINIO_REPORT_BUCKET:kbagent-reports}
   vector:
     milvus-host: ${MILVUS_HOST:localhost}
     milvus-port: ${MILVUS_PORT:19530}
@@ -87,6 +88,16 @@ kbagent:
     model: ${CHAT_MODEL:gpt-4o-mini}
     connect-timeout: ${CHAT_CONNECT_TIMEOUT:10s}
     read-timeout: ${CHAT_READ_TIMEOUT:60s}
+  agent:
+    jobs-enabled: ${AGENT_JOBS_ENABLED:true}
+    dispatch-interval: ${AGENT_DISPATCH_INTERVAL:2000}
+    download-expiry: ${AGENT_DOWNLOAD_EXPIRY:10m}
+    prompt-version: ${AGENT_PROMPT_VERSION:report-v1}
+    model: ${AGENT_MODEL:fixed-template-v1}
+    owner-cookie-name: ${AGENT_OWNER_COOKIE_NAME:kbagent_owner}
+    owner-cookie-secret: ${AGENT_OWNER_COOKIE_SECRET:change-agent-owner-cookie-secret}
+    owner-cookie-secure: ${AGENT_OWNER_COOKIE_SECURE:false}
+    owner-cookie-max-age: ${AGENT_OWNER_COOKIE_MAX_AGE:30d}
 
 logging:
   pattern:
