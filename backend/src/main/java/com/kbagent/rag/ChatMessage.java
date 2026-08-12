@@ -12,6 +12,7 @@ public record ChatMessage(
         boolean refused,
         String model,
         Instant createdAt,
-        List<Citation> citations
+        List<Citation> citations,
+        StreamMetrics metrics
 ) {
 }

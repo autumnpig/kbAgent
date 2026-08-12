@@ -104,8 +104,108 @@ public class RagRepository {
     }
 
     public void failAssistant(String id, String content, String model) {
-        jdbc.update("UPDATE chat_message SET content = ?, status = 'FAILED', model = ? WHERE id = ?",
+        jdbc.update("UPDATE chat_message SET content = ?, status = 'FAILED', model = ? WHERE id = ? AND status = 'PENDING'",
                 content, model, id);
+    }
+
+    public int completeAssistantCas(String id, String content, boolean refused, String model, List<Citation> citations,
+                                    ChatUsage usage, long totalDurationMs, Long firstTokenDurationMs) {
+        int changed = jdbc.update("""
+                UPDATE chat_message SET content = ?, status = 'COMPLETED', refused = ?, model = ?,
+                    prompt_tokens = ?, completion_tokens = ?, total_duration_ms = ?,
+                    first_token_duration_ms = ?, model_attempts = ?
+                WHERE id = ? AND status IN ('PENDING', 'RETRIEVING', 'GENERATING')
+                """, content, refused, model, usage.promptTokens(), usage.completionTokens(), totalDurationMs,
+                firstTokenDurationMs, usage.attempts(), id);
+        if (changed == 0) return 0;
+        insertCitations(id, citations);
+        touchSessionByMessage(id);
+        return 1;
+    }
+
+    public int cancelAssistant(String id, String content, long durationMs) {
+        return jdbc.update("""
+                UPDATE chat_message SET status = 'CANCELLED', content = ?, total_duration_ms = ?
+                WHERE id = ? AND status IN ('PENDING', 'RETRIEVING', 'GENERATING')
+                """, content, durationMs, id);
+    }
+
+    public int failAssistantCas(String id, String content, String model, long durationMs) {
+        return jdbc.update("""
+                UPDATE chat_message SET content = ?, status = 'FAILED', model = ?, total_duration_ms = ?
+                WHERE id = ? AND status IN ('PENDING', 'RETRIEVING', 'GENERATING')
+                """, content, model, durationMs, id);
+    }
+
+    public int transitionAssistant(String id, MessageStatus expected, MessageStatus next) {
+        return jdbc.update("UPDATE chat_message SET status = ? WHERE id = ? AND status = ?",
+                next.name(), id, expected.name());
+    }
+
+    public List<ChatMessage> findCompletedMessagesBefore(String sessionId, String currentUserMessageId) {
+        return jdbc.query("""
+                SELECT id, session_id, role, content, status, refused, model, created_at
+                FROM chat_message
+                WHERE session_id = ? AND status = 'COMPLETED'
+                  AND created_at < (SELECT created_at FROM chat_message WHERE id = ?)
+                ORDER BY created_at, id
+                """, this::mapMessageWithoutCitations, sessionId, currentUserMessageId);
+    }
+
+    public int countUserMessages(String sessionId) {
+        Integer value = jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE session_id = ? AND role = 'USER'",
+                Integer.class, sessionId);
+        return value == null ? 0 : value;
+    }
+
+    public void updateSessionTitle(String sessionId, String title) {
+        jdbc.update("UPDATE chat_session SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", title, sessionId);
+    }
+
+    public int deleteSession(String sessionId) {
+        return jdbc.update("DELETE FROM chat_session WHERE id = ?", sessionId);
+    }
+
+    public StreamMetrics findMetrics(String messageId) {
+        return jdbc.query("""
+                SELECT prompt_tokens, completion_tokens, total_duration_ms,
+                       first_token_duration_ms, model_attempts
+                FROM chat_message WHERE id = ?
+                """, (rs, row) -> {
+            Long first = rs.getObject("first_token_duration_ms", Long.class);
+            int prompt = rs.getInt("prompt_tokens"), completion = rs.getInt("completion_tokens");
+            return new StreamMetrics(prompt, completion, prompt + completion, rs.getLong("total_duration_ms"),
+                    first, rs.getInt("model_attempts"));
+        }, messageId).stream().findFirst().orElseThrow();
+    }
+
+    private void insertCitations(String id, List<Citation> citations) {
+        for (int index = 0; index < citations.size(); index++) {
+            Citation citation = citations.get(index);
+            int ordinal = index;
+            jdbc.update(connection -> {
+                var statement = connection.prepareStatement("""
+                        INSERT INTO chat_citation (
+                            id, message_id, ordinal_no, source_type, document_id, file_name,
+                            page_number, chunk_id, chunk_index, content_snapshot, relevance_score
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """);
+                statement.setString(1, java.util.UUID.randomUUID().toString());
+                statement.setString(2, id); statement.setInt(3, ordinal); statement.setString(4, citation.sourceType());
+                statement.setString(5, citation.documentId()); statement.setString(6, citation.fileName());
+                if (citation.pageNumber() == null) statement.setNull(7, Types.INTEGER); else statement.setInt(7, citation.pageNumber());
+                statement.setString(8, citation.chunkId()); statement.setInt(9, citation.chunkIndex());
+                statement.setString(10, citation.quote()); statement.setDouble(11, citation.score());
+                return statement;
+            });
+        }
+    }
+
+    private void touchSessionByMessage(String id) {
+        jdbc.update("""
+                UPDATE chat_session SET updated_at = CURRENT_TIMESTAMP WHERE id =
+                    (SELECT session_id FROM chat_message WHERE id = ?)
+                """, id);
     }
 
     public Optional<ChatMessage> findMessage(String id) {
@@ -166,12 +266,12 @@ public class RagRepository {
         String id = rs.getString("id");
         return new ChatMessage(id, rs.getString("session_id"), ChatRole.valueOf(rs.getString("role")),
                 rs.getString("content"), MessageStatus.valueOf(rs.getString("status")), rs.getBoolean("refused"),
-                rs.getString("model"), instant(rs, "created_at"), List.of());
+                rs.getString("model"), instant(rs, "created_at"), List.of(), safeMetrics(id));
     }
 
     private ChatMessage withCitations(ChatMessage message) {
         return new ChatMessage(message.id(), message.sessionId(), message.role(), message.content(), message.status(),
-                message.refused(), message.model(), message.createdAt(), findCitations(message.id()));
+                message.refused(), message.model(), message.createdAt(), findCitations(message.id()), message.metrics());
     }
 
     private List<Citation> findCitations(String messageId) {
@@ -191,5 +291,9 @@ public class RagRepository {
 
     private Instant instant(ResultSet rs, String column) throws SQLException {
         return rs.getTimestamp(column).toInstant();
+    }
+
+    private StreamMetrics safeMetrics(String messageId) {
+        return findMetrics(messageId);
     }
 }

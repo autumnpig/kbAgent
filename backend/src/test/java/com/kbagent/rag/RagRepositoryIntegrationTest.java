@@ -69,6 +69,43 @@ class RagRepositoryIntegrationTest {
         assertThat(loaded.citations()).containsExactly(citation);
     }
 
+    @Test
+    void terminalTransitionsUseCompareAndSetAndPersistMetrics() {
+        String kb = createKnowledgeBase("流式");
+        repository.insertSession("stream-session", kb, "新会话");
+        repository.insertMessage("stream-user", "stream-session", ChatRole.USER, "问题", "request", null,
+                MessageStatus.COMPLETED, false, null);
+        repository.insertMessage("stream-assistant", "stream-session", ChatRole.ASSISTANT, "", null, "stream-user",
+                MessageStatus.PENDING, false, null);
+
+        assertThat(repository.completeAssistantCas("stream-assistant", "回答", false, "model", List.of(),
+                new ChatUsage(10, 5, 2), 123, 45L)).isOne();
+        assertThat(repository.cancelAssistant("stream-assistant", "partial", 200)).isZero();
+        assertThat(repository.failAssistantCas("stream-assistant", "失败", "model", 200)).isZero();
+        assertThat(repository.findMessage("stream-assistant").orElseThrow().status()).isEqualTo(MessageStatus.COMPLETED);
+        assertThat(repository.findMetrics("stream-assistant")).isEqualTo(new StreamMetrics(10, 5, 15, 123, 45L, 2));
+    }
+
+    @Test
+    void streamingStagesAndCancellationPreservePartialContent() {
+        String kb = createKnowledgeBase("取消");
+        repository.insertSession("cancel-session", kb, "新会话");
+        repository.insertMessage("cancel-user", "cancel-session", ChatRole.USER, "问题", "cancel-request", null,
+                MessageStatus.COMPLETED, false, null);
+        repository.insertMessage("cancel-assistant", "cancel-session", ChatRole.ASSISTANT, "", null, "cancel-user",
+                MessageStatus.PENDING, false, null);
+
+        assertThat(repository.transitionAssistant("cancel-assistant", MessageStatus.PENDING,
+                MessageStatus.RETRIEVING)).isOne();
+        assertThat(repository.transitionAssistant("cancel-assistant", MessageStatus.RETRIEVING,
+                MessageStatus.GENERATING)).isOne();
+        assertThat(repository.cancelAssistant("cancel-assistant", "已生成前缀", 50)).isOne();
+
+        ChatMessage cancelled = repository.findMessage("cancel-assistant").orElseThrow();
+        assertThat(cancelled.status()).isEqualTo(MessageStatus.CANCELLED);
+        assertThat(cancelled.content()).isEqualTo("已生成前缀");
+    }
+
     private String createKnowledgeBase(String prefix) {
         String id = UUID.randomUUID().toString();
         knowledgeBases.insert(id, prefix + id, null);

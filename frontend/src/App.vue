@@ -15,13 +15,18 @@ import {
   type KnowledgeDocument,
 } from './api/knowledge'
 import {
-  askQuestion,
+  cancelAnswer,
   createChatSession,
+  deleteChatSession,
   getChatSession,
   listChatSessions,
+  streamQuestion,
   type ChatMessage,
   type ChatSessionSummary,
+  type ChatStreamEvent,
+  type StreamMetrics,
 } from './api/chat'
+import { renderSafeMarkdown } from './safeMarkdown'
 
 const systemStatus = ref<SystemStatus | null>(null)
 const knowledgeBases = ref<KnowledgeBase[]>([])
@@ -43,9 +48,15 @@ const loadingSessions = ref(false)
 const loadingChat = ref(false)
 const asking = ref(false)
 const chatError = ref('')
+const streamStage = ref('')
+const currentAssistantId = ref('')
+const pendingUserId = ref('')
+const pendingAssistantId = ref('')
+const streamMetrics = ref<Record<string, StreamMetrics>>({})
 let pollingTimer: number | undefined
 let listController: AbortController | null = null
 let sessionController: AbortController | null = null
+let streamController: AbortController | null = null
 
 const selectedKnowledgeBase = computed(() =>
   knowledgeBases.value.find((item) => item.id === selectedKnowledgeBaseId.value),
@@ -134,6 +145,9 @@ async function loadChatSession(sessionId = selectedSessionId.value) {
     const session = await getChatSession(sessionId)
     if (session.id !== selectedSessionId.value) return
     chatMessages.value = session.messages || []
+    streamMetrics.value = Object.fromEntries(
+      chatMessages.value.filter((message) => message.metrics).map((message) => [message.id, message.metrics as StreamMetrics]),
+    )
     localStorage.setItem(sessionStorageKey(session.knowledgeBaseId), session.id)
   } catch (reason) {
     chatError.value = errorMessage(reason)
@@ -167,21 +181,152 @@ async function submitQuestion() {
     const sessionId = selectedSessionId.value || (await startChatSession())
     if (!sessionId) return
     question.value = ''
-    const answer = await askQuestion(sessionId, prompt)
-    chatMessages.value.push(answer.userMessage, {
-      ...answer.assistantMessage,
-      refused: answer.refused,
+    const clientRequestId = crypto.randomUUID()
+    pendingUserId.value = `pending-user-${clientRequestId}`
+    pendingAssistantId.value = `pending-assistant-${clientRequestId}`
+    chatMessages.value.push(
+      { id: pendingUserId.value, role: 'USER', content: prompt, status: 'COMPLETED', citations: [], createdAt: new Date().toISOString() },
+      { id: pendingAssistantId.value, role: 'ASSISTANT', content: '', status: 'PENDING', citations: [], createdAt: new Date().toISOString() },
+    )
+    streamController = new AbortController()
+    await streamQuestion(sessionId, prompt, {
+      signal: streamController.signal,
+      clientRequestId,
+      onEvent: handleStreamEvent,
     })
-    await loadChatSessions()
+    await Promise.all([loadChatSession(sessionId), refreshSessionSummaries()])
   } catch (reason) {
-    chatError.value = errorMessage(reason)
-    question.value = prompt
+    if (!(reason instanceof DOMException && reason.name === 'AbortError')) {
+      chatError.value = errorMessage(reason)
+      question.value = prompt
+    }
   } finally {
     asking.value = false
+    streamStage.value = ''
+    streamController = null
   }
 }
 
+function handleStreamEvent(event: ChatStreamEvent) {
+  const data = event.data
+  if (data.assistantMessageId) currentAssistantId.value = data.assistantMessageId
+  if (event.type === 'start') {
+    const pendingUser = chatMessages.value.find((item) => item.id === pendingUserId.value)
+    if (pendingUser && data.userMessageId) pendingUser.id = data.userMessageId
+    const pendingAssistant = chatMessages.value.find((item) => item.id === pendingAssistantId.value)
+    if (pendingAssistant && data.assistantMessageId) pendingAssistant.id = data.assistantMessageId
+    pendingUserId.value = ''
+    pendingAssistantId.value = ''
+    if (data.userMessage && !chatMessages.value.some((item) => item.id === data.userMessage?.id)) {
+      chatMessages.value.push(data.userMessage)
+    }
+    if (data.assistantMessage) upsertMessage(data.assistantMessage)
+    else if (data.assistantMessageId && !chatMessages.value.some((item) => item.id === data.assistantMessageId)) {
+      chatMessages.value.push({
+        id: data.assistantMessageId,
+        role: 'ASSISTANT',
+        content: '',
+        status: 'PENDING',
+        refused: false,
+        citations: [],
+        createdAt: data.timestamp || new Date().toISOString(),
+      })
+    }
+    streamStage.value = '问题已接收'
+  } else if (event.type === 'status') {
+    streamStage.value = data.status === 'RETRIEVING' ? '正在检索资料' : '正在生成回答'
+    updateAssistant(data.assistantMessageId, (message) => ({ ...message, status: data.status as ChatMessage['status'] }))
+  } else if (event.type === 'delta') {
+    streamStage.value = '正在生成回答'
+    updateAssistant(data.assistantMessageId, (message) => ({
+      ...message,
+      status: 'GENERATING',
+      content: message.content + (data.delta || ''),
+    }))
+  } else if (event.type === 'citations') {
+    updateAssistant(data.assistantMessageId, (message) => ({ ...message, citations: data.citations || [] }))
+  } else if (event.type === 'done') {
+    updateAssistant(data.assistantMessageId, (message) => ({
+      ...message,
+      status: 'COMPLETED',
+      refused: data.refused ?? message.refused,
+      citations: data.citations || message.citations,
+    }))
+    if (data.assistantMessageId && data.metrics) streamMetrics.value[data.assistantMessageId] = data.metrics
+    streamStage.value = '回答完成'
+  } else if (event.type === 'cancelled') {
+    updateAssistant(data.assistantMessageId, (message) => ({ ...message, status: 'CANCELLED' }))
+    streamStage.value = '已停止生成'
+  } else if (event.type === 'error') {
+    updateAssistant(data.assistantMessageId, (message) => ({ ...message, status: 'FAILED' }))
+    chatError.value = data.errorMessage || data.message || '回答生成失败'
+  }
+}
+
+function updateAssistant(id: string | undefined, transform: (message: ChatMessage) => ChatMessage) {
+  if (!id) return
+  const index = chatMessages.value.findIndex((item) => item.id === id)
+  if (index >= 0) chatMessages.value[index] = transform(chatMessages.value[index])
+}
+
+function upsertMessage(message: ChatMessage) {
+  const index = chatMessages.value.findIndex((item) => item.id === message.id)
+  if (index < 0) chatMessages.value.push(message)
+  else chatMessages.value[index] = message
+}
+
+async function stopGeneration() {
+  const assistantId = currentAssistantId.value
+  streamController?.abort()
+  if (!assistantId) return
+  try {
+    const result = await cancelAnswer(assistantId)
+    updateAssistant(assistantId, (message) => ({ ...message, status: result.status }))
+    streamStage.value = result.cancelled ? '已停止生成' : '回答已结束'
+  } catch (reason) {
+    chatError.value = errorMessage(reason)
+  }
+}
+
+async function refreshSessionSummaries() {
+  if (!selectedKnowledgeBaseId.value) return
+  chatSessions.value = await listChatSessions(selectedKnowledgeBaseId.value)
+}
+
+async function removeSession(session: ChatSessionSummary) {
+  try {
+    await ElMessageBox.confirm(`确认删除会话“${session.title || '新对话'}”？`, '删除会话', {
+      type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消',
+    })
+    if (session.id === selectedSessionId.value && asking.value) await stopGeneration()
+    await deleteChatSession(session.id)
+    if (localStorage.getItem(sessionStorageKey(selectedKnowledgeBaseId.value)) === session.id) {
+      localStorage.removeItem(sessionStorageKey(selectedKnowledgeBaseId.value))
+    }
+    await loadChatSessions()
+    ElMessage.success('会话已删除')
+  } catch (reason) {
+    if (reason === 'cancel' || reason === 'close') return
+    ElMessage.error(errorMessage(reason))
+  }
+}
+
+function messageStatusLabel(message: ChatMessage) {
+  return {
+    PENDING: '等待中', RETRIEVING: '检索中', GENERATING: '生成中', COMPLETED: '已完成',
+    FAILED: '失败', CANCELLED: '已停止',
+  }[message.status]
+}
+
+function formatMetrics(messageId: string) {
+  const metrics = streamMetrics.value[messageId]
+  if (!metrics) return ''
+  const first = metrics.firstTokenDurationMs == null ? '—' : `${metrics.firstTokenDurationMs}ms`
+  return `Token ${metrics.totalTokens}（输入 ${metrics.promptTokens} / 输出 ${metrics.completionTokens}） · 首 Token ${first} · 总耗时 ${metrics.totalDurationMs}ms · 尝试 ${metrics.modelAttempts} 次`
+}
+
 function chooseSession(sessionId: string) {
+  streamController?.abort()
   selectedSessionId.value = sessionId
   localStorage.setItem(sessionStorageKey(selectedKnowledgeBaseId.value), sessionId)
   void loadChatSession(sessionId)
@@ -324,6 +469,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   listController?.abort()
   sessionController?.abort()
+  streamController?.abort()
   if (pollingTimer !== undefined) window.clearInterval(pollingTimer)
 })
 </script>
@@ -377,7 +523,7 @@ onBeforeUnmount(() => {
         <template v-if="selectedKnowledgeBase">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">KNOWLEDGE ASSISTANT · v0.3.0</p>
+              <p class="eyebrow">KNOWLEDGE ASSISTANT · v0.4.0</p>
               <h1>{{ selectedKnowledgeBase.name }}</h1>
               <p>{{ selectedKnowledgeBase.description || '上传 PDF 或 DOCX，系统会自动解析、切块并生成向量。' }}</p>
             </div>
@@ -454,16 +600,19 @@ onBeforeUnmount(() => {
                 </div>
                 <el-button size="small" type="primary" @click="startChatSession">新对话</el-button>
               </div>
-              <button
+              <div
                 v-for="session in chatSessions"
                 :key="session.id"
                 class="session-item"
                 :class="{ active: session.id === selectedSessionId }"
+                role="button"
+                tabindex="0"
                 @click="chooseSession(session.id)"
+                @keydown.enter="chooseSession(session.id)"
               >
-                <strong>{{ session.title || '新对话' }}</strong>
-                <small>{{ new Date(session.updatedAt).toLocaleString() }}</small>
-              </button>
+                <span><strong>{{ session.title || '新对话' }}</strong><small>{{ new Date(session.updatedAt).toLocaleString() }}</small></span>
+                <el-button text type="danger" size="small" aria-label="删除会话" @click.stop="removeSession(session)">×</el-button>
+              </div>
               <el-empty v-if="!loadingSessions && !chatSessions.length" description="暂无对话" :image-size="52" />
             </aside>
 
@@ -481,7 +630,11 @@ onBeforeUnmount(() => {
                         :closable="false"
                         show-icon
                       />
-                      <p>{{ message.content }}</p>
+                      <div class="message-meta">
+                        <el-tag size="small" effect="plain">{{ messageStatusLabel(message) }}</el-tag>
+                        <span v-if="formatMetrics(message.id)">{{ formatMetrics(message.id) }}</span>
+                      </div>
+                      <div class="markdown-body" v-html="renderSafeMarkdown(message.content)" />
                       <div v-if="message.citations?.length" class="citation-list">
                         <details v-for="citation in message.citations" :key="`${message.id}-${citation.chunkId}`" class="citation-card">
                           <summary>
@@ -512,8 +665,9 @@ onBeforeUnmount(() => {
                   @keydown.meta.enter.prevent="submitQuestion"
                 />
                 <div>
-                  <small>基于 {{ selectedKnowledgeBase.name }} 检索</small>
-                  <el-button type="primary" :loading="asking" :disabled="!question.trim()" @click="submitQuestion">发送问题</el-button>
+                  <small>{{ streamStage || `基于 ${selectedKnowledgeBase.name} 检索` }}</small>
+                  <el-button v-if="asking" type="danger" plain @click="stopGeneration">停止生成</el-button>
+                  <el-button v-else type="primary" :disabled="!question.trim()" @click="submitQuestion">发送问题</el-button>
                 </div>
               </div>
             </div>
