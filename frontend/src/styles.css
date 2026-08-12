@@ -679,6 +679,17 @@ p {
   }
 }
 
+.agent-workspace { display: grid; grid-template-columns: minmax(320px, 0.9fr) minmax(360px, 1.1fr); gap: 18px; }
+.report-form { margin-top: 18px; }
+.issue-heading { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 10px; }
+.issue-editor { display: grid; grid-template-columns: 1fr 130px; gap: 10px; padding: 14px; margin-bottom: 12px; border: 1px solid rgba(36,92,66,.14); border-radius: 12px; background: #f8fbf9; }
+.issue-editor .el-textarea { grid-column: 1 / -1; }
+.agent-task-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px 14px; padding: 16px 0; border-bottom: 1px solid rgba(36,92,66,.1); }
+.agent-task-row small { display: block; margin-top: 5px; color: #718078; }
+.agent-task-row .el-progress, .agent-task-row .el-alert, .agent-task-row > div:last-child { grid-column: 1 / -1; }
+
+@media (max-width: 900px) { .agent-workspace { grid-template-columns: 1fr; } }
+
 @media (max-width: 600px) {
   .main-panel,
   .sidebar {

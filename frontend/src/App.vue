@@ -27,6 +27,10 @@ import {
   type StreamMetrics,
 } from './api/chat'
 import { renderSafeMarkdown } from './safeMarkdown'
+import {
+  createAgentTask, getAgentDownload, getReportSchema, listAgentTasks, retryAgentTask,
+  type AgentTask,
+} from './api/agent'
 
 const systemStatus = ref<SystemStatus | null>(null)
 const knowledgeBases = ref<KnowledgeBase[]>([])
@@ -39,7 +43,15 @@ const createDialogVisible = ref(false)
 const formName = ref('地质灾害知识库')
 const formDescription = ref('用于存放规范、预案和巡检资料')
 const fileInput = ref<HTMLInputElement | null>(null)
-const activeView = ref<'documents' | 'chat'>('documents')
+const activeView = ref<'documents' | 'chat' | 'agent'>('documents')
+const reportSchema = ref<Record<string, any> | null>(null)
+const agentTasks = ref<AgentTask[]>([])
+const loadingAgent = ref(false)
+const submittingAgent = ref(false)
+const reportForm = ref<Record<string, any>>({
+  platformName: '', inspectionDate: new Date().toISOString().slice(0, 10), inspector: '', summary: '', issues: [],
+})
+let agentPollingTimer: number | undefined
 const chatSessions = ref<ChatSessionSummary[]>([])
 const selectedSessionId = ref('')
 const chatMessages = ref<ChatMessage[]>([])
@@ -104,6 +116,54 @@ async function loadDocuments(silent = false) {
   } finally {
     if (!silent) loadingDocuments.value = false
   }
+}
+
+async function loadAgentWorkspace(silent = false) {
+  if (!silent) loadingAgent.value = true
+  try {
+    const [schema, tasks] = await Promise.all([reportSchema.value ? Promise.resolve(reportSchema.value) : getReportSchema(), listAgentTasks()])
+    reportSchema.value = schema
+    agentTasks.value = tasks
+  } catch (reason) {
+    if (!silent) ElMessage.error(errorMessage(reason))
+  } finally { if (!silent) loadingAgent.value = false }
+}
+
+function addInspectionIssue() {
+  reportForm.value.issues.push({ title: '', severity: 'MEDIUM', description: '', recommendation: '' })
+}
+
+function removeInspectionIssue(index: string | number) { reportForm.value.issues.splice(Number(index), 1) }
+
+async function submitReportTask() {
+  if (!selectedKnowledgeBaseId.value || submittingAgent.value) return
+  submittingAgent.value = true
+  try {
+    await createAgentTask(selectedKnowledgeBaseId.value, reportForm.value)
+    await loadAgentWorkspace(true)
+    ElMessage.success('巡检报告任务已创建，可离开页面等待后台完成')
+  } catch (reason) { ElMessage.error(errorMessage(reason)) }
+  finally { submittingAgent.value = false }
+}
+
+async function retryReportTask(task: AgentTask) {
+  try { await retryAgentTask(task.id); await loadAgentWorkspace(true); ElMessage.success('已按原参数创建重试任务') }
+  catch (reason) { ElMessage.error(errorMessage(reason)) }
+}
+
+async function downloadReport(task: AgentTask) {
+  try {
+    const download = await getAgentDownload(task.id)
+    window.open(download.url, '_blank', 'noopener,noreferrer')
+  } catch (reason) { ElMessage.error(errorMessage(reason)) }
+}
+
+function agentStatusLabel(task: AgentTask) {
+  return { PENDING: '等待执行', EXECUTING: '执行中', DONE: '已完成', FAILED: '失败' }[task.status]
+}
+
+function agentStatusType(task: AgentTask) {
+  return task.status === 'DONE' ? 'success' : task.status === 'FAILED' ? 'danger' : task.status === 'EXECUTING' ? 'warning' : 'info'
 }
 
 async function loadChatSessions() {
@@ -453,6 +513,11 @@ watch(selectedKnowledgeBaseId, () => {
   void loadDocuments()
   void loadChatSessions()
 })
+watch(activeView, (view) => { if (view === 'agent') void loadAgentWorkspace() })
+watch(() => agentTasks.value.some((task) => task.status === 'PENDING' || task.status === 'EXECUTING'), (active) => {
+  if (active && agentPollingTimer === undefined) agentPollingTimer = window.setInterval(() => loadAgentWorkspace(true), 2000)
+  else if (!active && agentPollingTimer !== undefined) { window.clearInterval(agentPollingTimer); agentPollingTimer = undefined }
+})
 watch(hasProcessingDocuments, (active) => {
   if (active && pollingTimer === undefined) {
     pollingTimer = window.setInterval(() => loadDocuments(true), 2000)
@@ -471,6 +536,7 @@ onBeforeUnmount(() => {
   sessionController?.abort()
   streamController?.abort()
   if (pollingTimer !== undefined) window.clearInterval(pollingTimer)
+  if (agentPollingTimer !== undefined) window.clearInterval(agentPollingTimer)
 })
 </script>
 
@@ -523,7 +589,7 @@ onBeforeUnmount(() => {
         <template v-if="selectedKnowledgeBase">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">KNOWLEDGE ASSISTANT · v0.4.0</p>
+              <p class="eyebrow">KNOWLEDGE ASSISTANT · v0.5.0 DEV</p>
               <h1>{{ selectedKnowledgeBase.name }}</h1>
               <p>{{ selectedKnowledgeBase.description || '上传 PDF 或 DOCX，系统会自动解析、切块并生成向量。' }}</p>
             </div>
@@ -537,6 +603,7 @@ onBeforeUnmount(() => {
           <el-tabs v-model="activeView" class="workspace-tabs">
             <el-tab-pane label="文档管理" name="documents" />
             <el-tab-pane label="知识问答" name="chat" />
+            <el-tab-pane label="巡检报告 Agent" name="agent" />
           </el-tabs>
 
           <template v-if="activeView === 'documents'">
@@ -591,7 +658,7 @@ onBeforeUnmount(() => {
           </el-card>
           </template>
 
-          <section v-else class="chat-workspace">
+          <section v-else-if="activeView === 'chat'" class="chat-workspace">
             <aside class="session-panel" v-loading="loadingSessions">
               <div class="session-heading">
                 <div>
@@ -671,6 +738,39 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
+          </section>
+
+          <section v-else class="agent-workspace" v-loading="loadingAgent">
+            <el-card shadow="never" class="agent-form-card">
+              <template #header><div><span class="section-label">FIXED AGENT</span><h2>{{ reportSchema?.title || '平台巡检报告' }}</h2></div></template>
+              <el-alert title="当前为匿名浏览器会话隔离，不代表账号级认证；完整登录权限将在 v0.7 提供。" type="info" :closable="false" show-icon />
+              <el-form label-position="top" class="report-form">
+                <el-form-item :label="reportSchema?.properties?.platformName?.title || '平台名称'" required><el-input v-model="reportForm.platformName" maxlength="120" /></el-form-item>
+                <el-form-item :label="reportSchema?.properties?.inspectionDate?.title || '巡检日期'" required><el-date-picker v-model="reportForm.inspectionDate" value-format="YYYY-MM-DD" type="date" /></el-form-item>
+                <el-form-item :label="reportSchema?.properties?.inspector?.title || '巡检人'" required><el-input v-model="reportForm.inspector" maxlength="100" /></el-form-item>
+                <el-form-item :label="reportSchema?.properties?.summary?.title || '总体情况'" required><el-input v-model="reportForm.summary" type="textarea" :rows="4" maxlength="4000" show-word-limit /></el-form-item>
+                <div class="issue-heading"><strong>{{ reportSchema?.properties?.issues?.title || '问题清单' }}</strong><el-button size="small" @click="addInspectionIssue">添加问题</el-button></div>
+                <div v-for="(issue, index) in reportForm.issues" :key="index" class="issue-editor">
+                  <el-input v-model="issue.title" placeholder="问题标题" maxlength="200" />
+                  <el-select v-model="issue.severity"><el-option label="低风险" value="LOW" /><el-option label="中风险" value="MEDIUM" /><el-option label="高风险" value="HIGH" /></el-select>
+                  <el-input v-model="issue.description" type="textarea" placeholder="问题描述" maxlength="2000" />
+                  <el-input v-model="issue.recommendation" type="textarea" placeholder="处置建议" maxlength="2000" />
+                  <el-button text type="danger" @click="removeInspectionIssue(index)">删除</el-button>
+                </div>
+                <el-button type="primary" :loading="submittingAgent" :disabled="!reportForm.platformName || !reportForm.inspector || !reportForm.summary" @click="submitReportTask">异步生成 DOCX</el-button>
+              </el-form>
+            </el-card>
+            <el-card shadow="never" class="agent-task-card">
+              <template #header><div class="document-card-heading"><div><span class="section-label">TASKS</span><h2>报告任务</h2></div><el-button text @click="loadAgentWorkspace()">刷新</el-button></div></template>
+              <article v-for="task in agentTasks" :key="task.id" class="agent-task-row">
+                <div><strong>{{ String(task.input.platformName || '平台巡检报告') }}</strong><small>{{ new Date(task.createdAt).toLocaleString() }} · {{ task.stage }}</small></div>
+                <el-tag :type="agentStatusType(task)">{{ agentStatusLabel(task) }}</el-tag>
+                <el-progress :percentage="task.progress" :status="task.status === 'FAILED' ? 'exception' : task.status === 'DONE' ? 'success' : undefined" />
+                <el-alert v-if="task.errorMessage" :title="task.errorMessage" type="error" :closable="false" />
+                <div><el-button v-if="task.status === 'FAILED'" text type="primary" @click="retryReportTask(task)">按原参数重试</el-button><el-button v-if="task.status === 'DONE'" type="primary" size="small" @click="downloadReport(task)">下载 DOCX</el-button></div>
+              </article>
+              <el-empty v-if="!agentTasks.length" description="还没有报告任务" />
+            </el-card>
           </section>
         </template>
 
