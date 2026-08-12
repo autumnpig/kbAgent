@@ -9,6 +9,8 @@ import org.springframework.web.client.RestClient;
 import java.time.Instant;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -60,6 +62,27 @@ class MilvusVectorStoreTest {
 
         store.replaceDocument(document, List.of(chunk), List.of(new float[]{0.1f, 0.2f, 0.3f}));
 
+        server.verify();
+    }
+
+    @Test
+    void searchesDenseVectorsWithKnowledgeBaseFilter() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        MilvusVectorStore store = new MilvusVectorStore(builder, "http://milvus:19530", "", "chunks", 3);
+        server.expect(once(), requestTo("http://milvus:19530/v2/vectordb/collections/has"))
+                .andRespond(withSuccess("{\"code\":0,\"data\":{\"has\":true}}", MediaType.APPLICATION_JSON));
+        server.expect(once(), requestTo("http://milvus:19530/v2/vectordb/entities/search"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("knowledge_base_id == \\\"kb-1\\\"")))
+                .andExpect(content().string(containsString("\"limit\":15")))
+                .andRespond(withSuccess("""
+                        {"code":0,"data":[{"id":"chunk-1","distance":0.92}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        List<MilvusSearchHit> hits = store.search("kb-1", new float[]{0.1f, 0.2f, 0.3f}, 15);
+
+        assertThat(hits).containsExactly(new MilvusSearchHit("chunk-1", 0.92));
         server.verify();
     }
 }

@@ -48,6 +48,15 @@ public class KnowledgeBaseRepository {
         return count == null ? 0 : count;
     }
 
+    public int countSessions(String id) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM chat_session WHERE knowledge_base_id = ?",
+                Integer.class,
+                id
+        );
+        return count == null ? 0 : count;
+    }
+
     public int delete(String id) {
         return jdbcTemplate.update("DELETE FROM knowledge_base WHERE id = ?", id);
     }

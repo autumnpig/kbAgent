@@ -1,0 +1,33 @@
+{
+  "corpusVersion": "v0.3-demo-1",
+  "evaluationSetVersion": "v0.3-demo-1",
+  "createdAt": "2026-08-12",
+  "license": "Project test fixture; synthetic content",
+  "safetyNotice": "所有地点、阈值、编号和流程均为虚构，仅用于软件测试。",
+  "ingestion": {
+    "chunkTokens": 500,
+    "chunkOverlapTokens": 80,
+    "supportedFormats": ["docx"]
+  },
+  "releaseEvaluation": {
+    "embeddingProvider": "openai-compatible",
+    "embeddingModel": "must-be-recorded-by-runner",
+    "embeddingDimensions": "must-match-model-and-collection",
+    "chatModel": "must-be-recorded-by-runner",
+    "retrievalMode": "dense-only",
+    "topK": 5,
+    "minimumScore": "must-be-recorded-by-runner"
+  },
+  "files": [
+    {
+      "documentId": "qlg-monitoring-manual",
+      "path": "corpus/documents/青岚谷地质灾害监测与分级手册.docx",
+      "sha256": "30a086bd6cb4872d73eeed543ca8c16c8c8fc790c3d450cc49e20ace8bc9ed0d"
+    },
+    {
+      "documentId": "xh-inspection-guide",
+      "path": "corpus/documents/星河镇地灾巡查与应急处置指南.docx",
+      "sha256": "206fa0f0989dc279fd279a8f9f2b544594961aeab4c67b74db2caa125f47af0c"
+    }
+  ]
+}

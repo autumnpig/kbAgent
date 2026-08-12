@@ -46,6 +46,9 @@ public class KnowledgeBaseService {
         if (repository.countDocuments(id) > 0) {
             throw new BusinessException(HttpStatus.CONFLICT, 40902, "请先删除知识库中的文档");
         }
+        if (repository.countSessions(id) > 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, 40906, "知识库已有会话记录，不能删除");
+        }
         repository.delete(id);
     }
 }

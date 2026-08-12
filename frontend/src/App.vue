@@ -14,6 +14,14 @@ import {
   type KnowledgeBase,
   type KnowledgeDocument,
 } from './api/knowledge'
+import {
+  askQuestion,
+  createChatSession,
+  getChatSession,
+  listChatSessions,
+  type ChatMessage,
+  type ChatSessionSummary,
+} from './api/chat'
 
 const systemStatus = ref<SystemStatus | null>(null)
 const knowledgeBases = ref<KnowledgeBase[]>([])
@@ -26,8 +34,18 @@ const createDialogVisible = ref(false)
 const formName = ref('地质灾害知识库')
 const formDescription = ref('用于存放规范、预案和巡检资料')
 const fileInput = ref<HTMLInputElement | null>(null)
+const activeView = ref<'documents' | 'chat'>('documents')
+const chatSessions = ref<ChatSessionSummary[]>([])
+const selectedSessionId = ref('')
+const chatMessages = ref<ChatMessage[]>([])
+const question = ref('')
+const loadingSessions = ref(false)
+const loadingChat = ref(false)
+const asking = ref(false)
+const chatError = ref('')
 let pollingTimer: number | undefined
 let listController: AbortController | null = null
+let sessionController: AbortController | null = null
 
 const selectedKnowledgeBase = computed(() =>
   knowledgeBases.value.find((item) => item.id === selectedKnowledgeBaseId.value),
@@ -75,6 +93,106 @@ async function loadDocuments(silent = false) {
   } finally {
     if (!silent) loadingDocuments.value = false
   }
+}
+
+async function loadChatSessions() {
+  sessionController?.abort()
+  if (!selectedKnowledgeBaseId.value) {
+    chatSessions.value = []
+    selectedSessionId.value = ''
+    chatMessages.value = []
+    return
+  }
+  sessionController = new AbortController()
+  loadingSessions.value = true
+  chatError.value = ''
+  try {
+    chatSessions.value = await listChatSessions(selectedKnowledgeBaseId.value, sessionController.signal)
+    const remembered = localStorage.getItem(sessionStorageKey(selectedKnowledgeBaseId.value)) || ''
+    const nextSessionId = chatSessions.value.some((item) => item.id === remembered)
+      ? remembered
+      : chatSessions.value[0]?.id || ''
+    selectedSessionId.value = nextSessionId
+    if (nextSessionId) await loadChatSession(nextSessionId)
+    else chatMessages.value = []
+  } catch (reason) {
+    if (reason instanceof DOMException && reason.name === 'AbortError') return
+    chatError.value = errorMessage(reason)
+  } finally {
+    loadingSessions.value = false
+  }
+}
+
+async function loadChatSession(sessionId = selectedSessionId.value) {
+  if (!sessionId) {
+    chatMessages.value = []
+    return
+  }
+  loadingChat.value = true
+  chatError.value = ''
+  try {
+    const session = await getChatSession(sessionId)
+    if (session.id !== selectedSessionId.value) return
+    chatMessages.value = session.messages || []
+    localStorage.setItem(sessionStorageKey(session.knowledgeBaseId), session.id)
+  } catch (reason) {
+    chatError.value = errorMessage(reason)
+  } finally {
+    loadingChat.value = false
+  }
+}
+
+async function startChatSession() {
+  if (!selectedKnowledgeBaseId.value) return ''
+  chatError.value = ''
+  try {
+    const session = await createChatSession(selectedKnowledgeBaseId.value)
+    chatSessions.value = [session, ...chatSessions.value.filter((item) => item.id !== session.id)]
+    selectedSessionId.value = session.id
+    chatMessages.value = session.messages || []
+    localStorage.setItem(sessionStorageKey(selectedKnowledgeBaseId.value), session.id)
+    return session.id
+  } catch (reason) {
+    chatError.value = errorMessage(reason)
+    return ''
+  }
+}
+
+async function submitQuestion() {
+  const prompt = question.value.trim()
+  if (!prompt || asking.value) return
+  asking.value = true
+  chatError.value = ''
+  try {
+    const sessionId = selectedSessionId.value || (await startChatSession())
+    if (!sessionId) return
+    question.value = ''
+    const answer = await askQuestion(sessionId, prompt)
+    chatMessages.value.push(answer.userMessage, {
+      ...answer.assistantMessage,
+      refused: answer.refused,
+    })
+    await loadChatSessions()
+  } catch (reason) {
+    chatError.value = errorMessage(reason)
+    question.value = prompt
+  } finally {
+    asking.value = false
+  }
+}
+
+function chooseSession(sessionId: string) {
+  selectedSessionId.value = sessionId
+  localStorage.setItem(sessionStorageKey(selectedKnowledgeBaseId.value), sessionId)
+  void loadChatSession(sessionId)
+}
+
+function sessionStorageKey(knowledgeBaseId: string) {
+  return `kbagent:selected-session:${knowledgeBaseId}`
+}
+
+function scoreLabel(score: number) {
+  return Number.isFinite(score) ? score.toFixed(3) : '—'
 }
 
 async function submitKnowledgeBase() {
@@ -186,7 +304,10 @@ function errorMessage(reason: unknown) {
   return reason instanceof Error ? reason.message : '操作失败，请稍后重试'
 }
 
-watch(selectedKnowledgeBaseId, () => loadDocuments())
+watch(selectedKnowledgeBaseId, () => {
+  void loadDocuments()
+  void loadChatSessions()
+})
 watch(hasProcessingDocuments, (active) => {
   if (active && pollingTimer === undefined) {
     pollingTimer = window.setInterval(() => loadDocuments(true), 2000)
@@ -202,6 +323,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   listController?.abort()
+  sessionController?.abort()
   if (pollingTimer !== undefined) window.clearInterval(pollingTimer)
 })
 </script>
@@ -255,7 +377,7 @@ onBeforeUnmount(() => {
         <template v-if="selectedKnowledgeBase">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">DOCUMENT INGESTION · v0.2.0</p>
+              <p class="eyebrow">KNOWLEDGE ASSISTANT · v0.3.0</p>
               <h1>{{ selectedKnowledgeBase.name }}</h1>
               <p>{{ selectedKnowledgeBase.description || '上传 PDF 或 DOCX，系统会自动解析、切块并生成向量。' }}</p>
             </div>
@@ -266,6 +388,12 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
+          <el-tabs v-model="activeView" class="workspace-tabs">
+            <el-tab-pane label="文档管理" name="documents" />
+            <el-tab-pane label="知识问答" name="chat" />
+          </el-tabs>
+
+          <template v-if="activeView === 'documents'">
           <div class="stats-row">
             <div><span>文档总数</span><strong>{{ documents.length }}</strong></div>
             <div><span>已入库</span><strong>{{ documents.filter((item) => item.status === 'COMPLETED').length }}</strong></div>
@@ -315,6 +443,81 @@ onBeforeUnmount(() => {
             </div>
             <el-empty v-else description="上传第一份 PDF 或 DOCX 开始入库" />
           </el-card>
+          </template>
+
+          <section v-else class="chat-workspace">
+            <aside class="session-panel" v-loading="loadingSessions">
+              <div class="session-heading">
+                <div>
+                  <span class="section-label">SESSIONS</span>
+                  <h2>对话历史</h2>
+                </div>
+                <el-button size="small" type="primary" @click="startChatSession">新对话</el-button>
+              </div>
+              <button
+                v-for="session in chatSessions"
+                :key="session.id"
+                class="session-item"
+                :class="{ active: session.id === selectedSessionId }"
+                @click="chooseSession(session.id)"
+              >
+                <strong>{{ session.title || '新对话' }}</strong>
+                <small>{{ new Date(session.updatedAt).toLocaleString() }}</small>
+              </button>
+              <el-empty v-if="!loadingSessions && !chatSessions.length" description="暂无对话" :image-size="52" />
+            </aside>
+
+            <div class="conversation-panel">
+              <el-alert v-if="chatError" :title="chatError" type="error" show-icon :closable="false" />
+              <div class="message-list" v-loading="loadingChat">
+                <template v-if="chatMessages.length">
+                  <article v-for="message in chatMessages" :key="message.id" class="message" :class="message.role.toLowerCase()">
+                    <div class="message-role">{{ message.role === 'USER' ? '你' : 'kbAgent' }}</div>
+                    <div class="message-body">
+                      <el-alert
+                        v-if="message.role === 'ASSISTANT' && message.refused"
+                        title="现有资料不足以回答该问题"
+                        type="warning"
+                        :closable="false"
+                        show-icon
+                      />
+                      <p>{{ message.content }}</p>
+                      <div v-if="message.citations?.length" class="citation-list">
+                        <details v-for="citation in message.citations" :key="`${message.id}-${citation.chunkId}`" class="citation-card">
+                          <summary>
+                            <strong>{{ citation.fileName }}</strong>
+                            <span>第 {{ citation.pageNumber ?? '—' }} 页 · chunk {{ citation.chunkIndex }} · {{ scoreLabel(citation.score) }}</span>
+                          </summary>
+                          <p>{{ citation.quote }}</p>
+                        </details>
+                      </div>
+                    </div>
+                  </article>
+                </template>
+                <div v-else class="chat-empty">
+                  <span>问</span>
+                  <h2>向知识库提问</h2>
+                  <p>答案会标注文件、页码、切块及相关度；资料不足时不会推测。</p>
+                </div>
+              </div>
+              <div class="question-box">
+                <el-input
+                  v-model="question"
+                  type="textarea"
+                  :rows="3"
+                  maxlength="2000"
+                  resize="none"
+                  placeholder="输入关于当前知识库的问题，Ctrl/⌘ + Enter 发送"
+                  @keydown.ctrl.enter.prevent="submitQuestion"
+                  @keydown.meta.enter.prevent="submitQuestion"
+                />
+                <div>
+                  <small>基于 {{ selectedKnowledgeBase.name }} 检索</small>
+                  <el-button type="primary" :loading="asking" :disabled="!question.trim()" @click="submitQuestion">发送问题</el-button>
+                </div>
+              </div>
+            </div>
+          </section>
         </template>
 
         <div v-else class="empty-workspace">

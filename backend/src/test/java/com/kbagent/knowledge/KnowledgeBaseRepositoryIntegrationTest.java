@@ -27,5 +27,6 @@ class KnowledgeBaseRepositoryIntegrationTest {
                 .extracting(KnowledgeBaseRecord::name)
                 .isEqualTo("地灾规范");
         assertThat(repository.countDocuments(id)).isZero();
+        assertThat(repository.countSessions(id)).isZero();
     }
 }
