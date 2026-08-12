@@ -2,9 +2,9 @@
 
 可控的地质灾害行业智能工作流平台。
 
-当前版本：`0.1.0`
+当前版本：`0.2.0`
 
-## v0.1.0 能力
+## 当前能力
 
 - Vue 3 + TypeScript + Vite + Element Plus 前端骨架
 - Spring Boot 3.2 后端骨架
@@ -13,22 +13,31 @@
 - Flyway 数据库迁移
 - 前后端健康检查页面
 - GitHub Actions 前后端构建
+- 知识库创建、查询和删除
+- PDF、DOCX 上传、异步解析、切块和向量入库
+- 文档处理进度、失败重试和跨存储删除
+- 本地确定性 Embedding，以及 OpenAI 兼容 Embedding 配置
 
 ## 环境要求
 
 - Java 21
 - Maven 3.9+
 - Node.js 22+
-- Docker 24+
-- Docker Compose v2
+- WSL 2（推荐 Ubuntu 24.04）
+- WSL 内安装 Docker Engine 24+ 和 Docker Compose v2
 
 ## 启动基础设施
 
+Docker 命令统一在 WSL 内执行。进入 WSL 后：
+
 ```bash
-copy .env.example .env
+cd /mnt/d/科博智能体
+cp -n .env.example .env
 docker compose up -d
 docker compose ps
 ```
+
+Windows 侧不直接运行 Docker 命令。首次拉取镜像受网络影响时，可重复执行 `docker compose pull`，已下载的层会继续复用。
 
 默认服务端口：
 
@@ -53,6 +62,17 @@ mvn spring-boot:run
 
 - `GET http://localhost:58081/api/v1/system/status`
 - `GET http://localhost:58081/actuator/health`
+
+知识入库主要接口：
+
+- `POST /api/v1/knowledge-bases`
+- `GET /api/v1/knowledge-bases`
+- `DELETE /api/v1/knowledge-bases/{id}`
+- `POST /api/v1/knowledge-bases/{id}/documents`
+- `GET /api/v1/knowledge-bases/{id}/documents`
+- `GET /api/v1/documents/{id}`
+- `POST /api/v1/documents/{id}/retry`
+- `DELETE /api/v1/documents/{id}`
 
 ## 启动前端
 

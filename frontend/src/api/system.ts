@@ -1,10 +1,4 @@
-export interface ApiResponse<T> {
-  code: number
-  message: string
-  data: T
-  requestId: string
-  timestamp: string
-}
+import { apiRequest } from './client'
 
 export interface SystemStatus {
   service: string
@@ -14,13 +8,5 @@ export interface SystemStatus {
 }
 
 export async function fetchSystemStatus(signal?: AbortSignal): Promise<SystemStatus> {
-  const response = await fetch('/api/v1/system/status', { signal })
-  if (!response.ok) {
-    throw new Error(`服务返回 ${response.status}`)
-  }
-  const body = (await response.json()) as ApiResponse<SystemStatus>
-  if (body.code !== 0) {
-    throw new Error(body.message)
-  }
-  return body.data
+  return apiRequest<SystemStatus>('/api/v1/system/status', { signal })
 }

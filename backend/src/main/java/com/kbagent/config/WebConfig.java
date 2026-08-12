@@ -11,8 +11,11 @@ public class WebConfig implements WebMvcConfigurer {
 
     private final String[] allowedOrigins;
 
-    public WebConfig(@Value("${kbagent.web.allowed-origins:http://localhost:5173}") String allowedOrigins) {
-        this.allowedOrigins = allowedOrigins.split(",");
+    public WebConfig(@Value("${kbagent.web.allowed-origins:http://localhost:5173,http://127.0.0.1:5173}") String allowedOrigins) {
+        this.allowedOrigins = java.util.Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toArray(String[]::new);
     }
 
     @Override
