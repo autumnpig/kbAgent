@@ -4,7 +4,7 @@
 
 当前版本：`0.3.0`
 
-开发中：`v0.5.0` 固定平台巡检报告 Agent。v0.4、v0.5 均为堆叠开发版本，当前不视为正式发布版本。
+开发中：`v0.6.0` 混合检索增强。v0.3–v0.6 均为堆叠开发版本，当前不视为正式发布版本。
 
 ## 当前能力
 
@@ -150,6 +150,12 @@ v0.5 提供固定报告 Agent：前端依据 JSON Schema 展示表单，任务�
 任务采用服务端签名的 HttpOnly Cookie 做匿名浏览器会话隔离。它不是用户认证，也不代表知识库、会话和文档已有账号级授权；v0.7 将由 JWT 用户身份接管 Owner 抽象。部署时必须替换 `AGENT_OWNER_COOKIE_SECRET`，HTTPS 环境启用 `AGENT_OWNER_COOKIE_SECURE=true`。
 
 v0.5 已完成本地单元/集成测试和 WSL Docker 真链路验证；由于当前机器缺少 LibreOffice，DOCX 已完成 Apache POI 重新打开、必需内容与页面节属性检查，但尚未完成 PNG 视觉渲染门禁。v0.3、v0.4 正式发布前，v0.5 不得合并、打 Tag 或创建 Release。
+
+## v0.6 混合检索（开发中）
+
+默认检索链为：查询术语扩展 → Dense 与 Milvus 原生 BM25 Sparse 并行召回 → RRF 融合 → 本地词项重叠 Rerank → 同文档当前版本相邻块扩展 → 去重与 Token 预算裁剪。Sparse 使用独立的 `<dense collection>_bm25` collection；为兼容 Milvus 2.5.4，中文与编号先稳定分词再由内置 BM25 函数建立 Sparse 索引。`RAG_RETRIEVAL_MODE=dense-only` 可恢复 v0.3 Dense 路径；Dense、Sparse 或 Rerank 单点失败时按可用通道降级，两路召回同时失败才返回服务故障。
+
+正式发布必须使用 `evaluation/v0.6/compare_runs.py` 与真实语义模型的 v0.3 Dense 基线成对评测。当前 30 题合成集只用于固定回归，其中编号题仅一题，不能据此宣称真实规范编号或真实地灾资料泛化能力。
 
 ## 配置安全
 

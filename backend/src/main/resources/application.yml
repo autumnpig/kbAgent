@@ -48,7 +48,7 @@ management:
       show-details: always
 
 kbagent:
-  version: 0.4.0
+  version: 0.6.0
   web:
     allowed-origins: ${KBAGENT_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   storage:
@@ -81,6 +81,16 @@ kbagent:
     max-context-chars: ${RAG_MAX_CONTEXT_CHARS:24000}
     context-token-budget: ${RAG_CONTEXT_TOKEN_BUDGET:6000}
     stream-timeout: ${RAG_STREAM_TIMEOUT:120s}
+    retrieval-mode: ${RAG_RETRIEVAL_MODE:hybrid}
+    dense-candidates: ${RAG_DENSE_CANDIDATES:15}
+    dense-max-candidates: ${RAG_DENSE_MAX_CANDIDATES:240}
+    sparse-candidates: ${RAG_SPARSE_CANDIDATES:15}
+    rrf-k: ${RAG_RRF_K:60}
+    rerank-enabled: ${RAG_RERANK_ENABLED:true}
+    rerank-timeout: ${RAG_RERANK_TIMEOUT:500ms}
+    channel-timeout: ${RAG_CHANNEL_TIMEOUT:5s}
+    neighbor-window: ${RAG_NEIGHBOR_WINDOW:1}
+    retrieval-token-budget: ${RAG_RETRIEVAL_TOKEN_BUDGET:4000}
   chat:
     provider: ${CHAT_PROVIDER:local}
     base-url: ${CHAT_BASE_URL:https://api.openai.com/v1}
