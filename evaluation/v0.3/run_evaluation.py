@@ -7,6 +7,7 @@ import argparse
 import json
 import statistics
 import time
+import hashlib
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -60,6 +61,8 @@ def main() -> None:
     parser.add_argument("--chat-provider", default="unknown")
     parser.add_argument("--chat-model", default="unknown")
     parser.add_argument("--minimum-score", default="unknown")
+    parser.add_argument("--retrieval-mode", choices=("dense-only", "hybrid-milvus-bm25"), default="dense-only")
+    parser.add_argument("--semantic-embedding", action="store_true")
     args = parser.parse_args()
 
     evaluation = json.loads((ROOT / "questions.json").read_text(encoding="utf-8"))
@@ -100,8 +103,9 @@ def main() -> None:
             (document_ids[source["documentId"]], source["stableQuote"])
             for source in question["goldSources"]
         ]
+        retrieval_top5 = citations[:manifest["releaseEvaluation"]["topK"]]
         matching_ranks = [
-            rank for rank, citation in enumerate(citations, 1)
+            rank for rank, citation in enumerate(retrieval_top5, 1)
             if any(citation.get("documentId") == document_id
                    and stable_quote in (citation.get("quote") or "")
                    for document_id, stable_quote in expected_sources)
@@ -115,11 +119,12 @@ def main() -> None:
             for citation in citations
         )
         results.append({
-            "id": question["id"], "answerable": question["answerable"],
+            "id": question["id"], "answerable": question["answerable"], "tags": question.get("tags", []),
             "query": question["question"], "refused": answer["refused"], "goldHitAt5": hit,
             "firstRelevantRank": min(matching_ranks) if matching_ranks else None,
             "citationsLocatable": quotes_locatable, "latencyMs": latency_ms,
             "answer": answer["assistantMessage"]["content"], "citations": citations,
+            "retrievalTop5": retrieval_top5,
         })
 
     answerable = [item for item in results if item["answerable"]]
@@ -136,13 +141,17 @@ def main() -> None:
     report = {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "baseUrl": args.base_url, "knowledgeBaseId": kb_id,
-        "corpusVersion": manifest["corpusVersion"], "summary": summary, "results": results,
+        "reportSchemaVersion": "2", "corpusVersion": manifest["corpusVersion"],
+        "evaluationSetVersion": evaluation["evaluationSetVersion"],
+        "corpusFilesSha256": {item["documentId"]: hashlib.sha256((ROOT / item["path"]).read_bytes()).hexdigest() for item in manifest["files"]},
+        "summary": summary, "results": results,
         "configuration": {
             "embeddingProvider": args.embedding_provider, "embeddingModel": args.embedding_model,
             "chatProvider": args.chat_provider, "chatModel": args.chat_model,
             "topK": manifest["releaseEvaluation"]["topK"], "minimumScore": args.minimum_score,
             "chunkTokens": manifest["ingestion"]["chunkTokens"],
             "chunkOverlapTokens": manifest["ingestion"]["chunkOverlapTokens"],
+            "retrievalMode": args.retrieval_mode, "semanticEmbedding": args.semantic_embedding,
         },
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

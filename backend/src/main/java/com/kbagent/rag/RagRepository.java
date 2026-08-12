@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -255,6 +256,21 @@ public class RagRepository {
                 nullableInteger(rs, "page_number"), rs.getInt("chunk_index"), rs.getString("content"),
                 scores.getOrDefault(rs.getString("id"), 0.0)));
         return chunks.stream().sorted((left, right) -> Double.compare(right.score(), left.score())).limit(limit).toList();
+    }
+
+    public List<RetrievedChunk> findCurrentChunks(String knowledgeBaseId) {
+        return jdbc.query("""
+                SELECT c.id,c.document_id,d.file_name,c.page_number,c.chunk_index,c.content
+                FROM document_chunk c JOIN kb_document d ON d.id=c.document_id
+                WHERE d.knowledge_base_id=? AND d.status='COMPLETED' AND c.processing_version=d.processing_version
+                ORDER BY d.id,c.chunk_index
+                """,(rs,row)->new RetrievedChunk(rs.getString(1),rs.getString(2),rs.getString(3),nullableInteger(rs,"page_number"),rs.getInt(5),rs.getString(6),0),knowledgeBaseId);
+    }
+
+    public List<RetrievedChunk> findNeighbors(String knowledgeBaseId,List<RetrievedChunk> seeds,int window) {
+        if(seeds.isEmpty()||window<=0)return List.of();List<RetrievedChunk> all=findCurrentChunks(knowledgeBaseId);List<RetrievedChunk> result=new ArrayList<>();
+        for(RetrievedChunk chunk:all)for(RetrievedChunk seed:seeds)if(chunk.documentId().equals(seed.documentId())&&Math.abs(chunk.chunkIndex()-seed.chunkIndex())<=window){result.add(chunk);break;}
+        return result;
     }
 
     private ChatSession mapSession(ResultSet rs, int row) throws SQLException {

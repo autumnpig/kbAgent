@@ -106,6 +106,24 @@ class RagRepositoryIntegrationTest {
         assertThat(cancelled.content()).isEqualTo("已生成前缀");
     }
 
+    @Test
+    void neighborExpansionUsesOnlyCurrentCompletedVersion() {
+        String kb=createKnowledgeBase("邻块");DocumentRecord document=createDocument(kb,DocumentStatus.COMPLETED,2,"neighbors.pdf");
+        DocumentRecord processing=createDocument(kb,DocumentStatus.PROCESSING,1,"processing-neighbors.pdf");
+        DocumentRecord other=createDocument(createKnowledgeBase("其他邻块"),DocumentStatus.COMPLETED,1,"other-neighbors.pdf");
+        DocumentChunk zero=new DocumentChunk(UUID.randomUUID().toString(),document.id(),2,0,1,"前文",2);
+        DocumentChunk one=new DocumentChunk(UUID.randomUUID().toString(),document.id(),2,1,1,"命中",2);
+        DocumentChunk two=new DocumentChunk(UUID.randomUUID().toString(),document.id(),2,2,2,"后文",2);
+        DocumentChunk stale=new DocumentChunk(UUID.randomUUID().toString(),document.id(),1,1,1,"旧版本命中",2);
+        DocumentChunk pending=new DocumentChunk(UUID.randomUUID().toString(),processing.id(),1,1,1,"处理中",2);
+        DocumentChunk otherChunk=new DocumentChunk(UUID.randomUUID().toString(),other.id(),1,1,1,"其他库",2);
+        documents.replaceChunks(document.id(),2,List.of(zero,one,two));
+        documents.replaceChunks(document.id(),1,List.of(stale));documents.replaceChunks(processing.id(),1,List.of(pending));documents.replaceChunks(other.id(),1,List.of(otherChunk));
+        List<RetrievedChunk> neighbors=repository.findNeighbors(kb,List.of(new RetrievedChunk(one.id(),document.id(),document.fileName(),1,1,"命中",1)),1);
+        assertThat(neighbors).extracting(RetrievedChunk::chunkIndex).containsExactly(0,1,2);
+        assertThat(neighbors).extracting(RetrievedChunk::content).doesNotContain("旧版本命中","处理中","其他库");
+    }
+
     private String createKnowledgeBase(String prefix) {
         String id = UUID.randomUUID().toString();
         knowledgeBases.insert(id, prefix + id, null);

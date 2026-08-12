@@ -589,7 +589,7 @@ onBeforeUnmount(() => {
         <template v-if="selectedKnowledgeBase">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">KNOWLEDGE ASSISTANT · v0.5.0 DEV</p>
+              <p class="eyebrow">KNOWLEDGE ASSISTANT · v0.6.0 DEV</p>
               <h1>{{ selectedKnowledgeBase.name }}</h1>
               <p>{{ selectedKnowledgeBase.description || '上传 PDF 或 DOCX，系统会自动解析、切块并生成向量。' }}</p>
             </div>

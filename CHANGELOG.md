@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0] - Unreleased
+
+- 新增 Dense 与 Milvus 原生 BM25 Sparse 并行召回、RRF 融合及 Dense-only 回归开关。
+- 新增可降级 Rerank、地灾同义词、相邻块扩展、去重和 Token 预算裁剪。
+- 新增混合检索诊断与 v0.3/v0.6 成对语义评测门禁。
+- v0.6 为堆叠开发版本，尚未通过真实语义模型对比评测，不得发布。
+
 ## [0.5.0] - Unreleased
 
 - 新增固定平台巡检报告 Agent、JSON Schema 表单与异步任务状态。

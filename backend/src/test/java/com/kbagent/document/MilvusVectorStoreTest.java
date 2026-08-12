@@ -49,9 +49,20 @@ class MilvusVectorStoreTest {
                         }
                         """, true))
                 .andRespond(withSuccess("{\"code\":0,\"data\":{}}", MediaType.APPLICATION_JSON));
+        server.expect(once(), requestTo("http://milvus:19530/v2/vectordb/collections/has"))
+                .andRespond(withSuccess("{\"code\":0,\"data\":{\"has\":false}}", MediaType.APPLICATION_JSON));
+        server.expect(once(), requestTo("http://milvus:19530/v2/vectordb/collections/create"))
+                .andExpect(content().string(containsString("chunks_bm25")))
+                .andExpect(content().string(containsString("SPARSE_INVERTED_INDEX")))
+                .andRespond(withSuccess("{\"code\":0,\"data\":{}}", MediaType.APPLICATION_JSON));
+        server.expect(once(), requestTo("http://milvus:19530/v2/vectordb/entities/delete"))
+                .andRespond(withSuccess("{\"code\":0,\"data\":{}}", MediaType.APPLICATION_JSON));
         server.expect(once(), requestTo("http://milvus:19530/v2/vectordb/entities/delete"))
                 .andRespond(withSuccess("{\"code\":0,\"data\":{}}", MediaType.APPLICATION_JSON));
         server.expect(once(), requestTo("http://milvus:19530/v2/vectordb/entities/insert"))
+                .andRespond(withSuccess("{\"code\":0,\"data\":{}}", MediaType.APPLICATION_JSON));
+        server.expect(once(), requestTo("http://milvus:19530/v2/vectordb/entities/insert"))
+                .andExpect(content().string(containsString("chunks_bm25")))
                 .andRespond(withSuccess("{\"code\":0,\"data\":{}}", MediaType.APPLICATION_JSON));
 
         DocumentRecord document = new DocumentRecord(
@@ -85,4 +96,6 @@ class MilvusVectorStoreTest {
         assertThat(hits).containsExactly(new MilvusSearchHit("chunk-1", 0.92));
         server.verify();
     }
+
+    @Test void searchesNativeBm25CollectionWithRawLexicalizedText(){RestClient.Builder builder=RestClient.builder();MockRestServiceServer server=MockRestServiceServer.bindTo(builder).build();MilvusVectorStore store=new MilvusVectorStore(builder,"http://milvus:19530","","chunks",3);server.expect(once(),requestTo("http://milvus:19530/v2/vectordb/collections/has")).andRespond(withSuccess("{\"code\":0,\"data\":{\"has\":true}}",MediaType.APPLICATION_JSON));server.expect(once(),requestTo("http://milvus:19530/v2/vectordb/entities/search")).andExpect(content().string(containsString("chunks_bm25"))).andExpect(content().string(containsString("qlg-2026"))).andExpect(content().string(containsString("\"annsField\":\"sparse\""))).andRespond(withSuccess("{\"code\":0,\"data\":[{\"id\":\"chunk-1\",\"distance\":2.4}]}",MediaType.APPLICATION_JSON));assertThat(store.searchSparse("kb-1","QLG-2026",10)).containsExactly(new MilvusSearchHit("chunk-1",2.4));server.verify();}
 }
