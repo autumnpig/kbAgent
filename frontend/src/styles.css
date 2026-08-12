@@ -292,6 +292,230 @@ p {
   background: rgba(255, 255, 255, 0.86) !important;
 }
 
+.workspace-tabs {
+  margin-bottom: 22px;
+}
+
+.chat-workspace {
+  display: grid;
+  min-height: 610px;
+  grid-template-columns: 230px minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid rgba(36, 92, 66, 0.13);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.86);
+}
+
+.session-panel {
+  padding: 18px 14px;
+  border-right: 1px solid rgba(36, 92, 66, 0.11);
+  background: rgba(238, 244, 238, 0.65);
+}
+
+.session-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.session-heading h2 {
+  margin: 4px 0 0;
+  font-size: 17px;
+}
+
+.session-item {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+
+.session-item:hover,
+.session-item.active {
+  border-color: rgba(36, 92, 66, 0.13);
+  background: #fff;
+}
+
+.session-item strong,
+.session-item small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-item strong {
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.session-item small {
+  color: #7a857e;
+  font-size: 10px;
+}
+
+.conversation-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 18px;
+}
+
+.conversation-panel > .el-alert {
+  margin-bottom: 12px;
+}
+
+.message-list {
+  min-height: 430px;
+  max-height: 58vh;
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 6px 20px;
+}
+
+.message {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.message-role {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 11px;
+  color: white;
+  background: #245c42;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.message.user .message-role {
+  color: #315840;
+  background: #dcebdd;
+}
+
+.message-body {
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: 4px 14px 14px;
+  background: #f3f6f2;
+}
+
+.message.user .message-body {
+  background: #edf4ee;
+}
+
+.message-body > p {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+
+.message-body .el-alert {
+  margin-bottom: 10px;
+}
+
+.citation-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.citation-card {
+  padding: 10px 12px;
+  border: 1px solid rgba(36, 92, 66, 0.12);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.citation-card summary {
+  cursor: pointer;
+}
+
+.citation-card summary strong,
+.citation-card summary span {
+  display: block;
+}
+
+.citation-card summary strong {
+  font-size: 12px;
+}
+
+.citation-card summary span {
+  margin-top: 3px;
+  color: #77827a;
+  font-size: 10px;
+}
+
+.citation-card p {
+  margin: 10px 0 0;
+  color: #59655e;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.chat-empty {
+  display: flex;
+  min-height: 390px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #738078;
+  text-align: center;
+}
+
+.chat-empty span {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 12px;
+  place-items: center;
+  border-radius: 14px;
+  color: #2f6a4b;
+  background: #e4efe5;
+  font-weight: 800;
+}
+
+.chat-empty h2 {
+  margin-bottom: 8px;
+  color: #25382d;
+}
+
+.chat-empty p {
+  max-width: 440px;
+  font-size: 13px;
+}
+
+.question-box {
+  padding: 12px;
+  border: 1px solid rgba(36, 92, 66, 0.14);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(35, 62, 46, 0.07);
+}
+
+.question-box > div:last-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.question-box small {
+  color: #748078;
+}
+
 .document-list {
   display: flex;
   flex-direction: column;
@@ -402,6 +626,10 @@ p {
     align-items: flex-start;
     flex-direction: column;
   }
+
+  .chat-workspace {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 600px) {
@@ -435,5 +663,25 @@ p {
 
   .row-actions {
     grid-column: 2;
+  }
+
+  .chat-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .session-panel {
+    max-height: 190px;
+    overflow-y: auto;
+    border-right: 0;
+    border-bottom: 1px solid rgba(36, 92, 66, 0.11);
+  }
+
+  .message {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+
+  .message-role {
+    width: 32px;
+    height: 32px;
   }
 }

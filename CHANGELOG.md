@@ -6,6 +6,22 @@ The project follows Semantic Versioning while it is in the `0.x` Demo phase.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-08-12
+
+### Added
+
+- Added two public synthetic DOCX fixtures and a 30-question v0.3 RAG evaluation set.
+- Added a machine-readable evaluation schema, corpus manifest, SHA-256 validation, and reproducible DOCX generator.
+- Documented v0.3 chat-model and Dense Top-5 configuration, evaluation gates, scope, and rollback guidance.
+- Added persistent chat sessions, synchronous Dense RAG, source snapshots, deterministic refusal, and idempotent questions.
+- Added an OpenAI-compatible chat adapter with timeout, rate-limit, unavailable, and invalid-response error mapping.
+- Added a non-streaming chat UI with history recovery and citation cards.
+- Added a repeatable API-driven 30-question evaluation runner.
+
+### Security
+
+- Evaluation fixtures use fictional places, thresholds, and procedures and contain no private user documents.
+
 ## [0.2.0] - 2026-08-12
 
 ### Added

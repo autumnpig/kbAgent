@@ -48,7 +48,7 @@ management:
       show-details: always
 
 kbagent:
-  version: 0.2.0
+  version: 0.3.0
   web:
     allowed-origins: ${KBAGENT_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   storage:
@@ -74,6 +74,17 @@ kbagent:
     base-url: ${EMBEDDING_BASE_URL:https://api.openai.com/v1}
     api-key: ${EMBEDDING_API_KEY:}
     model: ${EMBEDDING_MODEL:text-embedding-3-small}
+  rag:
+    top-k: ${RAG_TOP_K:5}
+    minimum-score: ${RAG_MINIMUM_SCORE:0.25}
+    max-context-chars: ${RAG_MAX_CONTEXT_CHARS:24000}
+  chat:
+    provider: ${CHAT_PROVIDER:local}
+    base-url: ${CHAT_BASE_URL:https://api.openai.com/v1}
+    api-key: ${CHAT_API_KEY:}
+    model: ${CHAT_MODEL:gpt-4o-mini}
+    connect-timeout: ${CHAT_CONNECT_TIMEOUT:10s}
+    read-timeout: ${CHAT_READ_TIMEOUT:60s}
 
 logging:
   pattern:

@@ -78,6 +78,30 @@ public class MilvusVectorStore {
         ));
     }
 
+    public List<MilvusSearchHit> search(String knowledgeBaseId, float[] vector, int limit) {
+        ensureCollection();
+        JsonNode response = post("/v2/vectordb/entities/search", Map.of(
+                "collectionName", collectionName,
+                "data", List.of(vector),
+                "annsField", "vector",
+                "filter", "knowledge_base_id == \"" + escapeFilterValue(knowledgeBaseId) + "\"",
+                "limit", limit,
+                "outputFields", List.of("id")
+        ));
+        JsonNode data = response.path("data");
+        if (!data.isArray()) {
+            throw new IllegalStateException("Milvus 检索返回的数据格式不正确");
+        }
+        List<MilvusSearchHit> hits = new ArrayList<>();
+        for (JsonNode item : data) {
+            String id = item.path("id").asText();
+            if (!id.isBlank()) {
+                hits.add(new MilvusSearchHit(id, item.path("distance").asDouble(item.path("score").asDouble())));
+            }
+        }
+        return hits;
+    }
+
     private synchronized void ensureCollection() {
         if (collectionReady) {
             return;
@@ -116,5 +140,9 @@ public class MilvusVectorStore {
             throw new IllegalStateException("Milvus 操作失败: " + response.path("message").asText("unknown error"));
         }
         return response;
+    }
+
+    private String escapeFilterValue(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

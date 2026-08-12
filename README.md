@@ -2,7 +2,7 @@
 
 可控的地质灾害行业智能工作流平台。
 
-当前版本：`0.2.0`
+当前版本：`0.3.0`
 
 ## 当前能力
 
@@ -17,6 +17,8 @@
 - PDF、DOCX 上传、异步解析、切块和向量入库
 - 文档处理进度、失败重试和跨存储删除
 - 本地确定性 Embedding，以及 OpenAI 兼容 Embedding 配置
+- Dense Top 5 RAG、会话与消息持久化、来源引用快照
+- 确定性资料不足拒答，以及本地/OpenAI 兼容聊天模型
 
 ## 环境要求
 
@@ -73,6 +75,10 @@ mvn spring-boot:run
 - `GET /api/v1/documents/{id}`
 - `POST /api/v1/documents/{id}/retry`
 - `DELETE /api/v1/documents/{id}`
+- `POST /api/v1/knowledge-bases/{id}/sessions`
+- `GET /api/v1/knowledge-bases/{id}/sessions`
+- `GET /api/v1/sessions/{id}`
+- `POST /api/v1/sessions/{id}/questions`
 
 ## 启动前端
 
@@ -94,7 +100,22 @@ cd ../frontend
 npm ci
 npm run typecheck
 npm run build
+
+# v0.3 合成 RAG 资产
+cd ..
+python evaluation/v0.3/validate_assets.py
+
+# 后端与基础设施运行后，执行完整 30 题端到端评测
+python evaluation/v0.3/run_evaluation.py --base-url http://127.0.0.1:58081
 ```
+
+## v0.3 RAG 评测
+
+`evaluation/v0.3` 包含两个可公开提交的合成 DOCX 和 30 道评测题，覆盖直接事实、数值阈值、流程、多证据问题和资料外拒答。语料中的地点、数值与流程均为虚构，只用于软件评测，不构成现实防灾依据。
+
+发布质量评测必须使用真实语义 Embedding 与 OpenAI 兼容聊天模型；默认本地 hash Embedding 只证明工程链路和可重复性，不替代语义质量结论。Runner 使用 Dense Top 5，输出逐题结果、Recall@5、拒答率、引用定位率、P50/P95，并记录模型、语料版本和参数。详细契约见 `evaluation/v0.3/README.md`。
+
+v0.3 范围包括同步基础问答、单知识库会话、来源引用、资料不足拒答及评测；SSE、停止生成和复杂多轮体验留给 v0.4，混合检索和 Rerank 留给 v0.6。
 
 ## 配置安全
 
@@ -105,3 +126,7 @@ npm run build
 ## 版本流程
 
 功能通过短分支和 Pull Request 合并到 `main`。每个通过验收的次版本都会创建不可变 Git Tag 和 GitHub Release。
+
+## v0.3 回退
+
+应用回退时部署已验证的 `v0.2.0` Tag。数据库必须通过配套迁移回退或从备份恢复，禁止手工删除表后不留记录。若更换 Embedding 模型或维度，应新建或完整重建 Milvus collection，不能混用不同维度或不同模型生成的向量；回退到 v0.2.0 前应保留 v0.3 会话数据备份，并恢复 v0.2 对应的 collection 与配置。

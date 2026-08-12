@@ -38,12 +38,14 @@ public class LocalHashEmbeddingClient implements EmbeddingClient {
         if (codePoints.length == 0) {
             return vector;
         }
-        for (int index = 0; index < codePoints.length; index++) {
-            int end = Math.min(codePoints.length, index + 3);
-            String gram = new String(codePoints, index, end - index);
-            byte[] hash = sha256(gram);
-            int bucket = ((hash[0] & 0xff) << 8 | (hash[1] & 0xff)) % dimensions;
-            vector[bucket] += (hash[2] & 1) == 0 ? 1.0f : -1.0f;
+        for (int size = 1; size <= 3; size++) {
+            float weight = size == 1 ? 0.25f : size == 2 ? 1.0f : 1.5f;
+            for (int index = 0; index + size <= codePoints.length; index++) {
+                String gram = new String(codePoints, index, size);
+                byte[] hash = sha256(size + ":" + gram);
+                int bucket = ((hash[0] & 0xff) << 8 | (hash[1] & 0xff)) % dimensions;
+                vector[bucket] += weight;
+            }
         }
         normalize(vector);
         return vector;

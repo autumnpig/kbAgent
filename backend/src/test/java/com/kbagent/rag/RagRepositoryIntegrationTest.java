@@ -1,0 +1,89 @@
+package com.kbagent.rag;
+
+import com.kbagent.document.DocumentChunk;
+import com.kbagent.document.DocumentRecord;
+import com.kbagent.document.DocumentRepository;
+import com.kbagent.document.DocumentStatus;
+import com.kbagent.knowledge.KnowledgeBaseRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class RagRepositoryIntegrationTest {
+
+    @Autowired RagRepository repository;
+    @Autowired KnowledgeBaseRepository knowledgeBases;
+    @Autowired DocumentRepository documents;
+
+    @Test
+    void authoritativeQueryKeepsOnlyCurrentCompletedChunksFromRequestedKnowledgeBase() {
+        String kb = createKnowledgeBase("目标");
+        String otherKb = createKnowledgeBase("其他");
+        DocumentRecord current = createDocument(kb, DocumentStatus.COMPLETED, 2, "current.pdf");
+        DocumentRecord processing = createDocument(kb, DocumentStatus.PROCESSING, 1, "processing.pdf");
+        DocumentRecord other = createDocument(otherKb, DocumentStatus.COMPLETED, 1, "other.pdf");
+        DocumentChunk currentChunk = chunk(current, 2, "当前正文");
+        DocumentChunk staleChunk = chunk(current, 1, "旧正文");
+        DocumentChunk processingChunk = chunk(processing, 1, "处理中正文");
+        DocumentChunk otherChunk = chunk(other, 1, "其他库正文");
+        documents.replaceChunks(current.id(), 2, List.of(currentChunk));
+        documents.replaceChunks(current.id(), 1, List.of(staleChunk));
+        documents.replaceChunks(processing.id(), 1, List.of(processingChunk));
+        documents.replaceChunks(other.id(), 1, List.of(otherChunk));
+
+        List<RetrievedChunk> result = repository.resolveSearchHits(kb, List.of(
+                new VectorSearchHit(staleChunk.id(), 0.99),
+                new VectorSearchHit(processingChunk.id(), 0.98),
+                new VectorSearchHit(otherChunk.id(), 0.97),
+                new VectorSearchHit(currentChunk.id(), 0.80)
+        ), 5);
+
+        assertThat(result).extracting(RetrievedChunk::chunkId).containsExactly(currentChunk.id());
+    }
+
+    @Test
+    void citationRemainsAsSnapshotAfterDocumentIsDeleted() {
+        String kb = createKnowledgeBase("引用");
+        repository.insertSession("session-1", kb, "会话");
+        repository.insertMessage("user-1", "session-1", ChatRole.USER, "问题", null, null,
+                MessageStatus.COMPLETED, false, null);
+        repository.insertMessage("assistant-1", "session-1", ChatRole.ASSISTANT, "", null, "user-1",
+                MessageStatus.PENDING, false, null);
+        Citation citation = new Citation("DOCUMENT", UUID.randomUUID().toString(), "已删除.pdf", 4,
+                UUID.randomUUID().toString(), 2, "当时的原文", 0.88);
+        repository.completeAssistant("assistant-1", "回答", false, "model", List.of(citation));
+
+        ChatMessage loaded = repository.findMessage("assistant-1").orElseThrow();
+
+        assertThat(loaded.citations()).containsExactly(citation);
+    }
+
+    private String createKnowledgeBase(String prefix) {
+        String id = UUID.randomUUID().toString();
+        knowledgeBases.insert(id, prefix + id, null);
+        return id;
+    }
+
+    private DocumentRecord createDocument(String kb, DocumentStatus status, int version, String file) {
+        String id = UUID.randomUUID().toString();
+        DocumentRecord record = new DocumentRecord(id, kb, file, "application/pdf", 1, "objects/" + id,
+                status, version, 100, 1, null, Instant.now(), Instant.now());
+        documents.insert(record);
+        return record;
+    }
+
+    private DocumentChunk chunk(DocumentRecord document, int version, String content) {
+        return new DocumentChunk(UUID.randomUUID().toString(), document.id(), version, 0, 1, content, 4);
+    }
+}
