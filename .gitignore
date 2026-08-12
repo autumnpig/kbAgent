@@ -7,6 +7,8 @@
 backend/target/
 *.class
 *.log
+__pycache__/
+*.py[cod]
 evaluation/**/render/
 evaluation/**/results/
 
