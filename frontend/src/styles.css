@@ -326,6 +326,10 @@ p {
 }
 
 .session-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
   width: 100%;
   margin-bottom: 6px;
   padding: 11px 12px;
@@ -335,6 +339,11 @@ p {
   text-align: left;
   background: transparent;
   cursor: pointer;
+}
+
+.session-item > span {
+  min-width: 0;
+  flex: 1;
 }
 
 .session-item:hover,
@@ -419,6 +428,44 @@ p {
   margin: 0;
   white-space: pre-wrap;
   line-height: 1.75;
+}
+
+.message-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: #748078;
+  font-size: 10px;
+}
+
+.markdown-body {
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3 {
+  margin: 0.7em 0 0.35em;
+  font-family: Georgia, "Noto Serif SC", serif;
+  line-height: 1.35;
+}
+
+.markdown-body h1 { font-size: 1.35em; }
+.markdown-body h2 { font-size: 1.2em; }
+.markdown-body h3 { font-size: 1.08em; }
+
+.markdown-body code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(36, 92, 66, 0.09);
+}
+
+.markdown-body a {
+  color: #28734e;
+  text-decoration: underline;
 }
 
 .message-body .el-alert {

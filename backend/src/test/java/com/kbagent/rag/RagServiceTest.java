@@ -123,10 +123,10 @@ class RagServiceTest {
             ChatRole role = reads.getAndIncrement() % 2 == 0 ? ChatRole.USER : ChatRole.ASSISTANT;
             if (role == ChatRole.USER) {
                 return java.util.Optional.of(new ChatMessage(id, "session-1", role, "问题", MessageStatus.COMPLETED,
-                        false, null, Instant.now(), List.of()));
+                        false, null, Instant.now(), List.of(), null));
             }
             return java.util.Optional.of(new ChatMessage(id, "session-1", role, answer, MessageStatus.COMPLETED,
-                    refused, refused ? null : "test-model", Instant.now(), citations));
+                    refused, refused ? null : "test-model", Instant.now(), citations, null));
         });
     }
 }

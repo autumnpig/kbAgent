@@ -67,6 +67,15 @@ public class RagService {
         return new SessionDetail(session, repository.findMessages(id));
     }
 
+    public void deleteSession(String id) {
+        getSession(id);
+        List<ChatMessage> messages = repository.findMessages(id);
+        if (messages.stream().anyMatch(message -> message.status() == MessageStatus.PENDING)) {
+            throw new BusinessException(HttpStatus.CONFLICT, 40933, "会话仍有生成中的回答");
+        }
+        transactions.executeWithoutResult(status -> repository.deleteSession(id));
+    }
+
     public QuestionAnswer ask(String sessionId, AskQuestionRequest request) {
         ChatSession session = getSession(sessionId);
         String question = request.question().strip();

@@ -6,6 +6,15 @@ The project follows Semantic Versioning while it is in the `0.x` Demo phase.
 
 ## [Unreleased]
 
+### Added
+
+- Documented the in-development v0.4 SSE event contract, streaming configuration, context budgets, cancellation, testing, and rollback prerequisites.
+- Added a dependency-free SSE contract checker with self-test, live stream, intentional disconnect, cancellation, and session-recovery modes.
+
+### Changed
+
+- Clarified that v0.4 is stacked on v0.3 and cannot be released until the independent v0.3 CI, evaluation, integration, tag, and release gates pass.
+
 ## [0.3.0] - 2026-08-12
 
 ### Added

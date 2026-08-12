@@ -4,6 +4,8 @@
 
 当前版本：`0.3.0`
 
+开发中：`v0.4.0` 流式对话。它建立在尚需独立发布验收的 v0.3 基线上，当前不视为正式发布版本。
+
 ## 当前能力
 
 - Vue 3 + TypeScript + Vite + Element Plus 前端骨架
@@ -80,6 +82,12 @@ mvn spring-boot:run
 - `GET /api/v1/sessions/{id}`
 - `POST /api/v1/sessions/{id}/questions`
 
+v0.4 开发接口：
+
+- `POST /api/v1/sessions/{id}/questions/stream`（SSE）
+- `POST /api/v1/messages/{id}/cancel`
+- `DELETE /api/v1/sessions/{id}`
+
 ## 启动前端
 
 ```bash
@@ -107,6 +115,14 @@ python evaluation/v0.3/validate_assets.py
 
 # 后端与基础设施运行后，执行完整 30 题端到端评测
 python evaluation/v0.3/run_evaluation.py --base-url http://127.0.0.1:58081
+
+# v0.4 SSE 解析器与状态机自检（无需启动后端）
+python evaluation/v0.4/sse_contract.py self-test
+
+# 后端运行且已创建会话后执行 SSE 黑盒测试
+python evaluation/v0.4/sse_contract.py stream --session-id <SESSION_ID>
+python evaluation/v0.4/sse_contract.py disconnect --session-id <SESSION_ID> --client-request-id v04-disconnect-001
+python evaluation/v0.4/sse_contract.py cancel --session-id <SESSION_ID> --client-request-id v04-cancel-001
 ```
 
 ## v0.3 RAG 评测
@@ -116,6 +132,16 @@ python evaluation/v0.3/run_evaluation.py --base-url http://127.0.0.1:58081
 发布质量评测必须使用真实语义 Embedding 与 OpenAI 兼容聊天模型；默认本地 hash Embedding 只证明工程链路和可重复性，不替代语义质量结论。Runner 使用 Dense Top 5，输出逐题结果、Recall@5、拒答率、引用定位率、P50/P95，并记录模型、语料版本和参数。详细契约见 `evaluation/v0.3/README.md`。
 
 v0.3 范围包括同步基础问答、单知识库会话、来源引用、资料不足拒答及评测；SSE、停止生成和复杂多轮体验留给 v0.4，混合检索和 Rerank 留给 v0.6。
+
+## v0.4 流式对话（开发中）
+
+v0.4 使用 `text/event-stream` 返回 `start`、`status`、`delta`、`citations`，以及唯一的 `done`、`cancelled` 或 `error` 终态。所有事件共享 `assistantMessageId`；SSE event id 从 1 连续递增；`GENERATING` 状态先于首个 `delta`。停止生成会取消浏览器连接和服务端模型调用，保留已生成前缀并将消息标记为 `CANCELLED`。
+
+简单多轮只使用同一会话最近的完整成功轮次，超限时从最旧历史开始整轮删除。模型输入/输出 Token、首 Token、总耗时和调用次数随消息持久化；OpenAI 兼容 provider 优先使用其 usage，未返回时使用本地估算值。
+
+Markdown 必须禁用原始 HTML或经过严格清理，危险 URL 不得渲染；引用卡只读取服务端 citation 对象，不能把模型输出的 `[n]` 自动当成真实来源。完整事件表和黑盒测试见 `evaluation/v0.4/README.md`。
+
+v0.4 发布前必须先证明 v0.3 的 CI、30 题 RAG 评测、WSL 真链路、Tag 和 Release 均已完成，然后重跑全部 v0.3 回归以及 v0.4 的流式、停止、断线、恢复、Markdown 安全和上下文裁剪测试。
 
 ## 配置安全
 
@@ -130,3 +156,7 @@ v0.3 范围包括同步基础问答、单知识库会话、来源引用、资料
 ## v0.3 回退
 
 应用回退时部署已验证的 `v0.2.0` Tag。数据库必须通过配套迁移回退或从备份恢复，禁止手工删除表后不留记录。若更换 Embedding 模型或维度，应新建或完整重建 Milvus collection，不能混用不同维度或不同模型生成的向量；回退到 v0.2.0 前应保留 v0.3 会话数据备份，并恢复 v0.2 对应的 collection 与配置。
+
+## v0.4 回退（开发预案）
+
+v0.4 只能回退到已经验收并发布的 `v0.3.0` Tag。回退前停止新的流式请求，等待或取消所有进行中的生成，备份新增的消息 usage、耗时和取消状态，再按正式 V4 数据库迁移的回退方案恢复 V3 schema。v0.3 客户端应能忽略新增响应字段；不得只部署旧后端却保留不兼容的 V4 数据结构。由于 v0.3 尚未完成发布门禁，本预案当前不能作为正式生产回退证明。
